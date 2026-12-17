@@ -1,0 +1,73 @@
+@host = http://localhost:5080
+
+### 1. Список пристроїв (200, 1 SQL)
+GET {{host}}/api/devices
+
+### 2. Один пристрій (200, 1 SQL)
+GET {{host}}/api/devices/1
+
+### 3. Неіснуючий пристрій (404 з методу, 1 SQL)
+GET {{host}}/api/devices/9999
+
+### 4. Некоректний Id (404 від маршрутизації: обмеження :int, 0 SQL)
+GET {{host}}/api/devices/abc
+
+### 5. Створення пристрою (201 + заголовок Location, 2 SQL)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "smoke-new" }
+
+### 6. Дублікат назви (409, 1 SQL)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "smoke-new" }
+
+### 7. Порожня назва (400, 0 SQL)
+POST {{host}}/api/devices
+Content-Type: application/json
+
+{ "name": "   " }
+
+### 8. Перейменування (204, 3 SQL); підставте Id зі створеного вище
+PUT {{host}}/api/devices/4
+Content-Type: application/json
+
+{ "name": "smoke-new-renamed" }
+
+### 9. Покази пристрою, останні 5 (200, 2 SQL)
+GET {{host}}/api/devices/1/readings?take=5
+
+### 10. Додавання показу (201, 2 SQL)
+POST {{host}}/api/devices/1/readings
+Content-Type: application/json
+
+{ "value": 25.5 }
+
+### 11. Показ для неіснуючого пристрою (404, 1 SQL)
+POST {{host}}/api/devices/9999/readings
+Content-Type: application/json
+
+{ "value": 25.5 }
+
+### 12. Видалення пристрою (204, 2 SQL), потім повторно (404, 1 SQL)
+DELETE {{host}}/api/devices/4
+
+### 13. Коротке замикання Middleware (200, 0 SQL)
+GET {{host}}/ping
+
+### 14. Варіант 7 (Ендпоінт А): приміщення із задимленістю > 20% (200, 1 SQL)
+GET {{host}}/api/stats/rooms/exceeding?threshold=20
+
+### 15. Варіант 7 (Ендпоінт А): порожня вибірка (200, count = 0, 1 SQL)
+GET {{host}}/api/stats/rooms/exceeding?threshold=100
+
+### 16. Варіант 7 (Ендпоінт Б): покази приміщення 'Склад' за останню добу (200, 1 SQL)
+GET {{host}}/api/devices/1/readings/by-room?room=Склад
+
+### 17. Варіант 7 (Ендпоінт Б): неіснуючий пристрій (404, 1 SQL)
+GET {{host}}/api/devices/9999/readings/by-room?room=Склад
+
+### 18. Варіант 7 (Ендпоінт Б): порожня вибірка — приміщення 'Підвал' (200, count = 0, 1 SQL)
+GET {{host}}/api/devices/1/readings/by-room?room=Підвал
