@@ -1,0 +1,191 @@
+@host = http://localhost:5080
+@validValue = 25
+@adminToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIiwibmFtZSI6ImFkbWluIiwicm9sZSI6IkFkbWluIiwiYXVkIjoiSW9UVGVsZW1ldHJ5TGFiQ2xpZW50cyIsImlzcyI6IklvVFRlbGVtZXRyeUxhYiIsImV4cCI6MTc5NzU1NjkwMSwiaWF0IjoxNzk3NTUzMzAxLCJuYmYiOjE3OTc1NTMzMDF9.sSyfxrcxZBdPEJJFEu91NjBYddPgLg-6M8IgRsD-h-s
+@userToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyIiwibmFtZSI6InVzZXIiLCJyb2xlIjoiVXNlciIsImF1ZCI6IklvVFRlbGVtZXRyeUxhYkNsaWVudHMiLCJpc3MiOiJJb1RUZWxlbWV0cnlMYWIiLCJleHAiOjE3OTc1NTcwMzEsImlhdCI6MTc5NzU1MzQzMSwibmJmIjoxNzk3NTUzNDMxfQ.Mw5xCV0nhiHeWHTrjbWzIhjhjDcmNm-FOqfDjbCPi_o
+@operatorToken = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIzIiwibmFtZSI6Im9wZXJhdG9yIiwicm9sZSI6IlVzZXIiLCJyb29tIjpbItCa0YPRhdC90Y8iLCLQodC60LvQsNC0Il0sImF1ZCI6IklvVFRlbGVtZXRyeUxhYkNsaWVudHMiLCJpc3MiOiJJb1RUZWxlbWV0cnlMYWIiLCJleHAiOjE3OTc1NTcwNTcsImlhdCI6MTc5NzU1MzQ1NywibmJmIjoxNzk3NTUzNDU3fQ.B4yrdliliEQq1Tk_hkWrzC1iLqv1HOz-o1bEt1cXxR4
+
+### 0.1 Вхід адміністратора (виконати першим!)
+# @name loginAdmin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "admin", "password": "Admin#12345" }
+
+### 0.2 Вхід звичайного користувача
+# @name loginUser
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "user", "password": "User#12345" }
+
+### 0.3 Вхід оператора Варіанта 7 (Scope: "Кухня,Склад")
+# @name loginOperator
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "operator", "password": "Operator#12345" }
+
+### 1. Без токена -> 401 (problem+json, 0 SQL)
+GET {{host}}/api/devices
+
+### 2. Невірний пароль -> 401 (problem+json, 1 SQL, warn у лозі)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "admin", "password": "wrong" }
+
+### 3. Звичайний користувач читає пристрої -> 200 (1 SQL)
+GET {{host}}/api/devices
+Authorization: Bearer {{userToken}}
+
+### 4. Звичайний користувач створює пристрій -> 403 (0 SQL)
+POST {{host}}/api/devices
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "name": "from-user" }
+
+### 5. Валідація Data Annotations: порожня назва -> 400 (errors.Name, 0 SQL)
+POST {{host}}/api/devices
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "   " }
+
+### 6. Валідація Data Annotations: відсутнє поле name -> 400 (0 SQL)
+POST {{host}}/api/devices
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{}
+
+### 7. Конфлікт назви -> 409 (problem+json, 1 SQL)
+POST {{host}}/api/devices
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "smoke-07" }
+
+### 8. Адміністратор створює пристрій -> 201 (2 SQL)
+POST {{host}}/api/devices
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "from-admin" }
+
+### 9. Звичайний користувач видаляє пристрій -> 403 (0 SQL)
+DELETE {{host}}/api/devices/4
+Authorization: Bearer {{userToken}}
+
+### 10. Адміністратор видаляє пристрій -> 204 (2 SQL)
+DELETE {{host}}/api/devices/4
+Authorization: Bearer {{adminToken}}
+
+### 11. Валідація [Range]: take = 0 -> 400 (0 SQL)
+GET {{host}}/api/devices/1/readings?take=0
+Authorization: Bearer {{adminToken}}
+
+### 12. Валідація [Range]: take = 1000 -> 400 (0 SQL)
+GET {{host}}/api/devices/1/readings?take=1000
+Authorization: Bearer {{adminToken}}
+
+### 13. FluentValidation: показ без value -> 400 (0 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "room": "Кухня" }
+
+### 14. FluentValidation: значення поза діапазоном (0..40) -> 400 (0 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "value": 1000000, "room": "Кухня" }
+
+### 15. FluentValidation: час у майбутньому -> 400 (0 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "timestamp": "2099-01-01T00:00:00Z", "room": "Кухня" }
+
+### 16. Неіснуючий маршрут -> 404 у форматі problem+json (0 SQL)
+GET {{host}}/api/devices/abc
+Authorization: Bearer {{adminToken}}
+
+### 17. (Тимчасово) Тест глобального обробника -> 500 problem+json з traceId
+GET {{host}}/api/diagnostics/error
+
+### 18. Реєстрація: паролі не збігаються -> 400 (errors.ConfirmPassword, 0 SQL)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "Passw0rd1", "confirmPassword": "Passw0rd2" }
+
+### 19. Реєстрація: короткий пароль -> 400 (errors.Password, 0 SQL)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "abc1", "confirmPassword": "abc1" }
+
+### 20. Реєстрація: успіх -> 201, роль User (2 SQL)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "Passw0rd1", "confirmPassword": "Passw0rd1" }
+
+### 21. Повторна реєстрація -> 409 (problem+json, 1 SQL)
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "Passw0rd1", "confirmPassword": "Passw0rd1" }
+
+### 22. Варіант 7: POST показу без токена -> 401 (0 SQL)
+POST {{host}}/api/devices/1/readings
+Content-Type: application/json
+
+{ "value": {{validValue}}, "room": "Кухня" }
+
+### 23. Варіант 7: звичайний user без області -> 403 від політики (0 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "room": "Кухня" }
+
+### 24. Варіант 7: operator, приміщення 'Коридор' поза областю -> 403 від методу (0 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{operatorToken}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "room": "Коридор" }
+
+### 25. Варіант 7: operator, приміщення 'Склад' у його області -> 201 (2 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{operatorToken}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "room": "Склад" }
+
+### 26. Варіант 7: admin, приміщення 'Коридор' -> 201 (2 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "room": "Коридор" }
+
+### 27. Варіант 7: недопустиме приміщення 'Підвал' -> 400 (errors.Room, 0 SQL)
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "room": "Підвал" }
+
+### 28. Варіант 7 (Ендпоінт А з ЛР5 з токеном) -> 200 (1 SQL)
+GET {{host}}/api/stats/rooms/exceeding?threshold=20
+Authorization: Bearer {{userToken}}
+
+### 29. Варіант 7 (Ендпоінт Б з ЛР5 з токеном) -> 200 (1 SQL)
+GET {{host}}/api/devices/1/readings/by-room?room=Склад
+Authorization: Bearer {{operatorToken}}
